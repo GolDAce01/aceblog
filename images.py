@@ -1,37 +1,44 @@
-import os
-import re
-import shutil
+#!/usr/bin/env python3
+"""Process markdown files to convert Obsidian image links to Hugo-compatible format."""
 
-# Paths
-posts_dir = "/home/irah/Desktop/aceBlog/content/posts/posts"
-attachments_dir = "/home/irah/Desktop/Blog/Blog/attachments"
-static_images_dir = "/home/irah/Desktop/aceBlog/static/images"
+import argparse
 
-# Step 1: Process each markdown file in the posts directory
-for filename in os.listdir(posts_dir):
-    if filename.endswith(".md"):
-        filepath = os.path.join(posts_dir, filename)
-        
-        with open(filepath, "r") as file:
-            content = file.read()
-        
-        # Step 2: Find all image links in the format ![Image Description](/images/Pasted%20image%20...%20.png)
-        images = re.findall(r'\[\[([^]]*\.png)\]\]', content)
-        
-        # Step 3: Replace image links and ensure URLs are correctly formatted
-        for image in images:
-            # Prepare the Markdown-compatible link with %20 replacing spaces
-            markdown_image = f"![Image Description](/images/{image.replace(' ', '%20')})"
-            content = content.replace(f"[[{image}]]", markdown_image)
-            
-            # Step 4: Copy the image to the Hugo static/images directory if it exists
-            image_source = os.path.join(attachments_dir, image)
-            if os.path.exists(image_source):
-                shutil.copy(image_source, static_images_dir)
+from scripts.blog_utils import (
+    find_markdown_files,
+    process_markdown_file,
+    resolve_paths,
+)
 
-        # Step 5: Write the updated content back to the markdown file
-        with open(filepath, "w") as file:
-            file.write(content)
 
-print("Markdown files processed and images copied successfully.")
+def main():
+    parser = argparse.ArgumentParser(
+        description="Convert Obsidian image links in markdown files to Hugo format."
+    )
+    parser.add_argument("--posts-dir", help="Path to the markdown posts directory")
+    parser.add_argument("--attachments-dir", help="Path to the Obsidian attachments directory")
+    parser.add_argument("--static-images-dir", help="Path to the Hugo static/images directory")
+    args = parser.parse_args()
 
+    paths = resolve_paths(args.posts_dir, args.attachments_dir, args.static_images_dir)
+
+    md_files = find_markdown_files(paths["posts_dir"])
+    if not md_files:
+        print(f"No markdown files found in {paths['posts_dir']}")
+        return
+
+    for filepath in md_files:
+        result = process_markdown_file(
+            filepath, paths["attachments_dir"], paths["static_images_dir"]
+        )
+        if result["images_found"]:
+            print(f"Processed {result['file']}:")
+            print(f"  Found: {result['images_found']}")
+            print(f"  Copied: {result['images_copied']}")
+        else:
+            print(f"Skipped {result['file']}: no Obsidian image links")
+
+    print("\nDone.")
+
+
+if __name__ == "__main__":
+    main()
